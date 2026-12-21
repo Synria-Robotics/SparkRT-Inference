@@ -1,5 +1,7 @@
 # SparkRT
 
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 简体中文 | [English](README_EN.md)
 
 SparkRT 是面向 SparkMind2 机器人策略的低延迟 Python 推理 SDK，支持 ACT 和 Pi0.5，可使用实时相机和机械臂状态，也可读取保存的观测。推理后端支持 PyTorch eager、CUDA Graph 和 TorchCompile。
@@ -33,4 +35,4 @@ SparkRT 是面向 SparkMind2 机器人策略的低延迟 Python 推理 SDK，支
 
 ## 许可证
 
-[Apache License 2.0](LICENSE)
+[MIT License](LICENSE)

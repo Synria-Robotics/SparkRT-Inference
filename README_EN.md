@@ -1,5 +1,7 @@
 # SparkRT
 
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 [简体中文](README.md) | English
 
 SparkRT is a low-latency Python inference SDK for SparkMind2 robot policies. It runs ACT and Pi0.5 with live camera and robot state inputs or saved observations. It supports eager PyTorch, CUDA Graphs, and TorchCompile.
@@ -33,4 +35,4 @@ SparkRT is a low-latency Python inference SDK for SparkMind2 robot policies. It 
 
 ## License
 
-[Apache License 2.0](LICENSE)
+[MIT License](LICENSE)

@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "SparkRT - edge-side low-latency inference runtime for SparkMind2 robot/VLA/world models"
 readme = "README.md"
 requires-python = ">=3.12"
-license = "Apache-2.0"
+license = "MIT"
 license-files = ["LICENSE"]
 authors = [
     { name = "Synria Robotics" },
