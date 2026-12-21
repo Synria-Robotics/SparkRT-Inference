@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "SparkRT"
+version = "1.0.0"
+description = "SparkRT - edge-side low-latency inference runtime for SparkMind2 robot/VLA/world models"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Synria Robotics" },
+]
+dependencies = [
+    "numpy>=1.23",
+    "opencv-python-headless>=4.9,<4.14",
+    "torch==2.10.0",
+    "torchvision==0.25.0",
+    "sparkmind[pi]==2.0.0rc3",
+    "lerobot==0.5.1",
+    "transformers==5.4.0",
+]
+
+[project.optional-dependencies]
+presets = ["omegaconf>=2.3"]
+dev = ["pytest>=7"]
+windows = [
+    "alicia-m-sdk==1.1.0; sys_platform == 'win32'",
+    "imageio-ffmpeg>=0.6; sys_platform == 'win32'",
+    "pyrealsense2==2.59.2.11152; sys_platform == 'win32'",
+    "pyserial>=3.0; sys_platform == 'win32'",
+]
+linux = [
+    "alicia-m-sdk==1.1.0; sys_platform == 'linux'",
+    "pyrealsense2==2.59.2.11152; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "pyserial>=3.0; sys_platform == 'linux'",
+]
+
+[project.urls]
+Homepage = "https://github.com/Synria-Robotics/SparkRT-Inference"
+Repository = "https://github.com/Synria-Robotics/SparkRT-Inference.git"
+
+[tool.setuptools.packages.find]
+include = ["sparkrt*"]
+
+[tool.setuptools.package-data]
+sparkrt = ["config/presets/*.yaml"]

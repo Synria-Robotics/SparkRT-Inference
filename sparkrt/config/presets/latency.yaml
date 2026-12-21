@@ -1,0 +1,15 @@
+# TorchCompile with a 6-step uniform schedule. Validate on the target task.
+# Set TORCHINDUCTOR_CACHE_DIR to reuse compilation results across sessions.
+
+preset: latency
+
+backend:
+  kind: torchcompile
+  warmup_steps: 3
+
+pi05:
+  num_steps: 6
+  schedule: uniform
+  solver: euler
+  attn_impl: eager
+  readonly_prefix_cache: "off"   # avoids extra numeric drift when combined with compile

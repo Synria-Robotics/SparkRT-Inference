@@ -1,0 +1,16 @@
+# CUDA Graph inference with an 8-step uniform schedule.
+# For pre-exported INT8 weights, use scripts/quant/bench_pi05_int8_artifact.py.
+# Selecting this preset alone does not load an INT8 artifact.
+
+preset: memory
+
+backend:
+  kind: cudagraph
+  warmup_steps: 3
+
+pi05:
+  num_steps: 8
+  schedule: uniform
+  solver: euler
+  attn_impl: eager
+  readonly_prefix_cache: "auto"

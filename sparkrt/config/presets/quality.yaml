@@ -1,0 +1,14 @@
+# TorchCompile with a full 10-step uniform schedule.
+
+preset: quality
+
+backend:
+  kind: torchcompile
+  warmup_steps: 3
+
+pi05:
+  num_steps: 10
+  schedule: uniform
+  solver: euler
+  attn_impl: eager
+  readonly_prefix_cache: "off"

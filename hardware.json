@@ -1,0 +1,14 @@
+{
+  "cameras": {
+    "cam_head": {
+      "usb_location": "PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(3)"
+    },
+    "cam_left": {
+      "device_path": "/dev/v4l/by-path/pci-0000:00:14.0-usb-0:5:1.0-video-index0"
+    },
+    "cam_right": null,
+    "cam_aux1": null,
+    "cam_aux2": null
+  },
+  "robot_port": "COM7"
+}
