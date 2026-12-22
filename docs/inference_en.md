@@ -31,6 +31,8 @@ the 0–1000 range. SparkRT reads the state from the robot. The camera bindings
 and serial port are read from `hardware.json` in the current directory, or from
 the file passed with `--hardware`.
 
+> [hardware.json](../hardware.json) shows both formats. For each USB camera, follow the `cam_head` example (`usb_location`) on Windows or the `cam_left` example (`device_path`) on Linux.
+
 ## Windows Live Inference
 
 Run the following commands in PowerShell.
@@ -112,7 +114,7 @@ SDK's joint and gripper speeds. Press Ctrl+C to stop sending motion targets and
 request a hold when feedback is still available. Use the arm's physical
 emergency stop if communication is lost.
 
-## Linux Live Inference
+## Linux Live Inference and Execution
 
 Run the following commands in a Linux terminal.
 
@@ -156,6 +158,26 @@ continuous output.
 python infer.py --model act --checkpoint ./models/act --hardware ./hardware.json --once
 python infer.py --model pi05 --checkpoint ./models/pi05 --hardware ./hardware.json --instruction "Place the object on the tray" --once
 ```
+
+### 4. Execute actions on an Alicia-M follower
+
+**These commands move the arm and gripper.** Preview the prediction first and verify the cameras, serial port and initial pose. The model must output six absolute joint angles in radians and one gripper target. Clear the workspace and keep the physical emergency stop within reach before enabling the follower.
+
+Choose one command for your model. With `--execute --once`, the arm receives up to eight targets from one prediction, followed by a request to hold its measured position.
+
+ACT
+
+```bash
+python infer.py --model act --checkpoint ./models/act --hardware ./hardware.json --execute --speed 0.25 --once
+```
+
+π0.5
+
+```bash
+python infer.py --model pi05 --checkpoint ./models/pi05 --hardware ./hardware.json --instruction "Place the object on the tray" --execute --speed 0.25 --once
+```
+
+After checking the motion, remove `--once` for continuous execution. Press Ctrl+C to stop. The program requests a hold if feedback is available. Use the physical emergency stop if communication fails or motion is unexpected.
 
 ## Offline Inference from the Terminal
 

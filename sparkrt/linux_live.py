@@ -1,4 +1,4 @@
-"""Linux camera capture and read-only Alicia-M state input."""
+"""Linux camera capture, device discovery and Alicia-M control."""
 
 from contextlib import ExitStack, contextmanager
 from functools import partial
@@ -6,7 +6,8 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import sys
-import time
+
+from sparkrt.alicia_live import AliciaInputs, _read_observations
 
 
 def _require_linux() -> None:
@@ -80,19 +81,10 @@ def _camera_binding(role: str, value) -> tuple[str, str]:
     raise ValueError(f"Linux camera {role} must specify a device_path or a RealSense serial")
 
 
-class LinuxInputs:
+class LinuxInputs(AliciaInputs):
     def __init__(self, path: Path, checkpoint: dict) -> None:
         _require_linux()
-        robot_io = checkpoint["robot_io"] or {}
-        if (
-            robot_io.get("robot") != "alicia_m"
-            or robot_io.get("arm_mode") != "single_arm"
-            or robot_io.get("state_type") != "joint_position"
-            or robot_io.get("state_joint_unit") != "rad"
-            or robot_io.get("gripper_range") != [0, 1000]
-            or checkpoint["state_shape"] != [7]
-        ):
-            raise ValueError("Linux input needs an Alicia-M single-arm checkpoint with 6 radian joints and a 0–1000 gripper")
+        super().__init__(checkpoint)
 
         settings = json.loads(path.read_text(encoding="utf-8-sig"))
         if not isinstance(settings, dict):
@@ -113,7 +105,7 @@ class LinuxInputs:
             raise ValueError("camera_fps must be a positive integer")
 
     @contextmanager
-    def observations(self, instruction: str | None):
+    def _connected(self, instruction: str | None):
         try:
             from alicia_m_sdk import create_robot
         except ImportError as error:
@@ -162,7 +154,7 @@ class LinuxInputs:
             resources.callback(robot.disconnect)
             if not robot.connect():
                 raise RuntimeError(f"could not connect to Alicia-M on {self.port}")
-            yield _read_observations(readers, robot, instruction)
+            yield _read_observations(readers, robot, instruction), robot
 
 
 @contextmanager
@@ -211,28 +203,3 @@ def _read_realsense(pipeline):
     if not frame:
         raise RuntimeError("no RealSense color frame received")
     return np.asanyarray(frame.get_data()).copy()
-
-
-def _read_observations(readers, robot, instruction):
-    import numpy as np
-
-    from sparkrt import Observation
-
-    while True:
-        images = {}
-        for role, read in readers.items():
-            try:
-                images[role] = read()
-            except RuntimeError as error:
-                raise RuntimeError(f"could not read color frame for {role}: {error}") from error
-
-        sample = robot.get_robot_state("all")
-        if sample is None or not 0 <= time.time() - sample.timestamp <= 0.5:
-            raise RuntimeError("no fresh Alicia-M state received")
-        angles = list(sample.angles)
-        if len(angles) != 6 or sample.gripper is None or not 0 <= sample.gripper <= 1000:
-            raise RuntimeError("Alicia-M state must contain six joints and a measured gripper position (0–1000)")
-        state = np.asarray([*angles, sample.gripper], dtype=np.float32)
-        if not np.isfinite(state).all():
-            raise RuntimeError("Alicia-M state contains non-finite values")
-        yield Observation(images=images, state=state, instruction=instruction)

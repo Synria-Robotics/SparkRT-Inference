@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 from time import perf_counter
 
+from sparkrt.alicia_live import MIN_SPEED_MULTIPLIER, limit_motion_speed
 from sparkrt.io.checkpoint import (
     _canonical_model_type,
     load_robot_io_from_checkpoint,
@@ -73,18 +74,20 @@ def main(argv: list[str] | None = None, *, infer_prog: str | None = None) -> Non
     )
     parser.add_argument("--instruction", help="Task instruction for Pi0.5.")
     parser.add_argument("--device", help="PyTorch device, such as cpu or cuda:0.")
-    parser.add_argument("--execute", action="store_true", help="Send predicted actions to a Windows Alicia-M follower.")
+    parser.add_argument("--execute", action="store_true", help="Send predicted actions to an Alicia-M follower on Windows or Linux.")
     parser.add_argument(
         "--speed", type=float, metavar="FACTOR",
-        help="Motion speed multiplier for --execute (minimum: 0.25, default: 1).",
+        help=f"Motion speed multiplier for --execute (minimum: {MIN_SPEED_MULTIPLIER:g}, default: 1).",
     )
     parser.add_argument("--once", action="store_true", help="Stop after one live prediction and its execution, if enabled.")
     args = root_parser.parse_args(argv)
     if args.command == "infer" and args.speed is not None:
         if not args.execute:
             parser.error("--speed requires --execute")
-        if not args.speed >= 0.25:
-            parser.error("--speed must be at least 0.25")
+        try:
+            args.speed = limit_motion_speed(args.speed)
+        except ValueError as error:
+            parser.error(str(error))
 
     try:
         if args.command == "devices":
@@ -112,8 +115,8 @@ def infer(args: argparse.Namespace, root: Path, info: dict) -> None:
         raise ValueError(f"--model {args.model} does not match checkpoint type {info['model']}")
     if model == "pi05" and not (args.instruction or "").strip():
         raise ValueError("--instruction is required for Pi0.5")
-    if args.execute and (sys.platform != "win32" or args.images_dir is not None):
-        raise ValueError("--execute requires live cameras and an Alicia-M follower on Windows")
+    if args.execute and args.images_dir is not None:
+        raise ValueError("--execute requires live cameras and an Alicia-M follower")
     if args.device and args.device.startswith("cuda"):
         import torch
 
@@ -144,7 +147,7 @@ def infer(args: argparse.Namespace, root: Path, info: dict) -> None:
                     if policy.action_dim != 7:
                         raise ValueError("--execute requires a seven-value Alicia-M action")
                     observations, motion = live.enter_context(
-                        inputs.execution(args.instruction, speed_multiplier=args.speed or 1.0)
+                        inputs.execution(args.instruction, speed_multiplier=1.0 if args.speed is None else args.speed)
                     )
                 else:
                     observations = live.enter_context(inputs.observations(args.instruction))

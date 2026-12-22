@@ -1,4 +1,4 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 from pathlib import Path
 import sys
@@ -9,7 +9,8 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from sparkrt import __main__ as cli, linux_live
+import sparkrt
+from sparkrt import __main__ as cli, alicia_live, linux_live
 
 
 @pytest.fixture
@@ -147,3 +148,130 @@ def test_linux_rejects_camera_aliases_pointing_to_same_node(linux_config, monkey
     with pytest.raises(ValueError, match="different camera"), linux_live.LinuxInputs(config, checkpoint).observations(None):
         pytest.fail("duplicate cameras must fail before opening devices")
     create_robot.assert_not_called()
+
+
+@pytest.fixture
+def linux_arm(linux_config, monkeypatch):
+    config, checkpoint = linux_config
+    checkpoint["cameras"].pop("cam_left")
+    checkpoint["robot_io"].update(action_type="absolute_joint_position", action_joint_unit="rad")
+    checkpoint["model"] = "act"
+    robot = Mock()
+    feedback = {
+        "version": SimpleNamespace(device_type="F"),
+        "all": SimpleNamespace(timestamp=10, angles=[0.0] * 6, gripper=500),
+        "status": SimpleNamespace(has_motor_error=False),
+    }
+    robot.get_robot_state.side_effect = feedback.__getitem__
+    robot.set_robot_state.return_value = True
+    policy = Mock(action_dim=7, n_action_steps=50, metadata=SimpleNamespace(device="cpu"))
+    policy.predict_chunk.return_value = np.tile([0.3] * 6 + [700.0], (100, 1))
+    clock = SimpleNamespace(time=lambda: 10, monotonic=lambda: 0, sleep=Mock())
+    monkeypatch.setattr(alicia_live, "time", clock)
+    monkeypatch.setattr(cli, "sys", SimpleNamespace(platform="linux", stderr=sys.stderr))
+    monkeypatch.setattr(cli, "checkpoint_info", lambda path: (path, checkpoint))
+    monkeypatch.setattr(sparkrt, "load_policy", lambda *args, **kwargs: nullcontext(policy))
+    monkeypatch.setattr(Path, "is_char_device", lambda path: True)
+    monkeypatch.setattr(linux_live, "_video_node", lambda path: Path("/dev/video0"))
+    monkeypatch.setattr(linux_live, "_open_v4l", lambda *args: nullcontext(lambda: object()))
+    monkeypatch.setitem(sys.modules, "alicia_m_sdk", SimpleNamespace(create_robot=lambda **kwargs: robot))
+    return SimpleNamespace(
+        config=config, checkpoint=checkpoint, robot=robot, feedback=feedback, policy=policy, clock=clock,
+    )
+
+
+def _infer_live(arm, *flags):
+    model = arm.checkpoint["model"]
+    argv = ["infer", "--model", model, "--checkpoint", "unused", "--hardware", str(arm.config), *flags]
+    if model == "pi05":
+        argv += ["--instruction", "Pick up the object"]
+    cli.main(argv)
+
+
+@pytest.mark.parametrize("model, steps", [("act", 100), ("pi05", 50)])
+@pytest.mark.parametrize("mode", ["preview", "once", "continuous"])
+def test_linux_motion_lifecycle(linux_arm, model, steps, mode):
+    arm = linux_arm
+    arm.checkpoint["model"] = model
+    arm.policy.predict_chunk.return_value = arm.policy.predict_chunk.return_value[:steps]
+    if mode == "preview":
+        _infer_live(arm, "--once")
+    elif mode == "once":
+        _infer_live(arm, "--execute", "--speed", "0.25", "--once")
+    else:
+        arm.clock.sleep.side_effect = [None, KeyboardInterrupt]
+        with pytest.raises(SystemExit) as error:
+            _infer_live(arm, "--execute", "--speed", "0.25")
+        assert error.value.code == 130
+
+    arm.robot.disconnect.assert_called_once()
+    assert arm.robot.mock_calls[-1][0] == "disconnect"
+    arm.policy.predict_chunk.assert_called_once()
+    if model == "pi05":
+        assert arm.policy.predict_chunk.call_args.args[0].instruction == "Pick up the object"
+    if mode == "preview":
+        arm.robot.set_robot_state.assert_not_called()
+        return
+
+    sent = arm.robot.set_robot_state.call_args_list
+    assert len(sent) == (8 if mode == "once" else 2) + 1
+    assert sent[0].kwargs["target_joints"] == pytest.approx([0.15] * 6)
+    assert sent[0].kwargs["gripper_value"] == 600
+    assert sent[0].kwargs["speed"] == 3
+    assert sent[0].kwargs["gripper_speed"] == 5
+    assert sent[-1].kwargs["target_joints"] == [0.0] * 6
+    assert sent[-1].kwargs["gripper_value"] == 500
+
+
+@pytest.mark.parametrize("speed", ["2", "2.01", "100"])
+def test_linux_caps_motion_speed(linux_arm, speed, capsys):
+    _infer_live(linux_arm, "--execute", "--speed", speed, "--once")
+    target = linux_arm.robot.set_robot_state.call_args_list[0].kwargs
+    assert target["speed"] == 24
+    assert target["gripper_speed"] == 40
+    assert linux_arm.clock.sleep.call_args.args[0] == pytest.approx(1 / 30)
+    assert "--speed" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("problem, message", [
+    ("leader", "follower"),
+    ("stale", "no fresh"),
+    ("motor", "motor error"),
+    ("relative", "absolute"),
+    ("degrees", "radians"),
+    ("shape", "seven-value"),
+    ("nan", "non-finite"),
+])
+def test_linux_rejects_unsafe_motion(linux_arm, problem, message, capsys):
+    arm = linux_arm
+    if problem == "leader":
+        arm.feedback["version"].device_type = "L"
+    elif problem == "stale":
+        arm.feedback["all"].timestamp -= 5
+    elif problem == "motor":
+        arm.feedback["status"].has_motor_error = True
+    elif problem == "relative":
+        arm.checkpoint["robot_io"]["action_type"] = "relative_joint_position"
+    elif problem == "degrees":
+        arm.checkpoint["robot_io"]["action_joint_unit"] = "deg"
+    elif problem == "shape":
+        arm.policy.action_dim = 6
+    elif problem == "nan":
+        arm.policy.predict_chunk.return_value[3, 0] = np.nan
+
+    with pytest.raises(SystemExit) as error:
+        _infer_live(arm, "--execute", "--once")
+    assert error.value.code == 1
+    assert message in capsys.readouterr().err
+    arm.robot.set_robot_state.assert_not_called()
+    if arm.robot.connect.called:
+        arm.robot.disconnect.assert_called_once()
+
+
+def test_linux_saved_images_cannot_move_robot(linux_arm, capsys):
+    with pytest.raises(SystemExit) as error:
+        cli.main(["infer", "--model", "act", "--checkpoint", "unused", "--images-dir", ".", "--execute"])
+    assert error.value.code == 1
+    assert "requires live cameras" in capsys.readouterr().err
+    linux_arm.robot.connect.assert_not_called()
+    linux_arm.robot.set_robot_state.assert_not_called()

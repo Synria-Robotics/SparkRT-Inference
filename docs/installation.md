@@ -21,7 +21,7 @@ conda activate sparkrt
 | --- | --- | --- |
 | 离线推理或 Python SDK | `python -m pip install -e . -r requirements/torch-cpu.txt` | `python -m pip install -e . -r requirements/torch-cu128.txt` |
 | Windows 实时推理和执行 | `python -m pip install -e ".[windows]" -r requirements/torch-cpu.txt` | `python -m pip install -e ".[windows]" -r requirements/torch-cu128.txt` |
-| Linux 实时推理 | `python -m pip install -e ".[linux]" -r requirements/torch-cpu.txt` | `python -m pip install -e ".[linux]" -r requirements/torch-cu128.txt` |
+| Linux 实时推理和执行 | `python -m pip install -e ".[linux]" -r requirements/torch-cpu.txt` | `python -m pip install -e ".[linux]" -r requirements/torch-cu128.txt` |
 
 Pip 会以可编辑模式安装 SparkRT，并从配置的包索引解析运行依赖，包括 NumPy、无界面版 OpenCV、支持 Pi0.5 的 SparkMind 2.0.0rc3、LeRobot 0.5.1 和 Transformers 5.4.0。选定的 requirements 文件会加入官方 PyTorch wheel 索引，并选择 PyTorch 2.10.0 和 TorchVision 0.25.0 的对应构建。CUDA 构建需要兼容的 NVIDIA 显卡和驱动。
 

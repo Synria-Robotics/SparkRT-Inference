@@ -8,6 +8,15 @@ SparkRT is a low-latency Python inference SDK for SparkMind2 robot policies. It 
 
 ## Quick Start
 
+**No checkpoint or robot?** Follow the [installation guide](docs/installation_en.md) for offline inference, then run either [offline example](examples/README.md#english) from the repository root. Both use random weights and synthetic inputs without downloading a model. Use the outputs only to check the inference pipeline. Never send them to hardware.
+
+```bash
+python examples/demo_act.py
+python examples/demo_pi05.py
+```
+
+### Using a trained model
+
 1. Create a Python environment, choose a CPU or CUDA PyTorch build, and install the hardware dependencies for Windows or Linux. See the [installation guide](docs/installation_en.md).
 2. Prepare a complete SparkMind2 checkpoint export. From the repository root, run these commands to inspect the camera names required by the checkpoint and list connected cameras and serial ports.
 
@@ -16,7 +25,7 @@ SparkRT is a low-latency Python inference SDK for SparkMind2 robot policies. It 
    python -m sparkrt devices
    ```
 
-3. Edit [hardware.json](hardware.json) using the camera names from the checkpoint. On Windows, use the camera's `usb_location` and the arm's COM port. On Linux, use the camera's `device_path` and the arm's serial device path. RealSense cameras can also be bound by serial number. See the [terminal inference guide](docs/inference_en.md) for configuration examples.
+3. Edit [hardware.json](hardware.json) using the camera names from the checkpoint. The file shows both formats. On Windows, follow the `cam_head` example (`usb_location`). On Linux, follow `cam_left` (`device_path`). Enter each camera's actual address and the arm's serial port. RealSense cameras also support serial numbers. See the [terminal inference guide](docs/inference_en.md).
 4. Substitute your checkpoint directory and run one of these commands to preview a prediction.
 
    ```bash
@@ -27,7 +36,7 @@ SparkRT is a low-latency Python inference SDK for SparkMind2 robot policies. It 
 ## Documentation
 
 - [Installation guide](docs/installation_en.md) · Python environment, CPU / CUDA builds, and hardware dependencies
-- [Terminal inference guide](docs/inference_en.md) · Windows live inference and execution, Linux live inference, and offline inference
+- [Terminal inference guide](docs/inference_en.md) · Live inference and execution on Windows and Linux, and offline inference
 - [Python SDK guide](docs/python_sdk_en.md) · Policy loading, observations, predicted actions, and runtime presets
 - [Backend integration](docs/INTEGRATION.md) · Service integration, concurrency, and lifecycle
 - [Benchmark guide](docs/BENCHMARKS.md) · Compare latency, GPU memory use and action prediction errors

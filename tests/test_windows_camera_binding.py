@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 import sparkrt
-from sparkrt import __main__ as cli, windows_live
+from sparkrt import __main__ as cli, alicia_live, windows_live
 from sparkrt.windows_live import (
     WindowsInputs,
     _camera_selector,
@@ -204,8 +204,8 @@ def test_left_realsense_can_start_slowly_then_uses_live_timeout(monkeypatch):
         "cam_head": windows_live._realsense_reader(head),
         "cam_left": windows_live._realsense_reader(left),
     }
-    monkeypatch.setattr(windows_live, "_read_robot_state", lambda _: np.zeros(7))
-    observations = windows_live._read_observations(readers, object(), None)
+    monkeypatch.setattr(alicia_live, "_read_robot_state", lambda _: np.zeros(7))
+    observations = alicia_live._read_observations(readers, object(), None)
 
     assert np.array_equal(next(observations).images["cam_left"], pixels)
     with pytest.raises(RuntimeError, match="could not read color frame for cam_left: Frame didn't arrive within 500"):
@@ -219,7 +219,9 @@ def test_left_realsense_can_start_slowly_then_uses_live_timeout(monkeypatch):
     [
         (["--once"], "F", None, 1, 0, 1.0),
         (["--execute", "--once"], "F", None, 1, 9, 1.0),
+        (["--execute", "--once", "--speed", "0.25"], "F", None, 1, 9, 0.25),
         (["--execute", "--once", "--speed", "1.25"], "F", None, 1, 9, 1.25),
+        (["--execute", "--once", "--speed", "2"], "F", None, 1, 9, 2.0),
         (["--execute", "--once", "--speed", "100"], "F", None, 1, 9, 2.0),
         (["--execute", "--once", "--speed", "1e999"], "F", None, 1, 9, 2.0),
         (["--execute"], "F", 130, 1, 0, 1.0),
@@ -241,7 +243,7 @@ def test_windows_cli_motion_lifecycle(
     monkeypatch.setattr(windows_live, "_require_windows", lambda: None)
     monkeypatch.setattr(windows_live, "_ordinary_cameras", lambda cameras: [{"device_id": "camera"}])
     monkeypatch.setattr(windows_live, "open_camera", lambda *args: nullcontext(lambda: object()))
-    monkeypatch.setattr(windows_live, "time", SimpleNamespace(time=lambda: 10, monotonic=lambda: 0, sleep=lambda _: None))
+    monkeypatch.setattr(alicia_live, "time", SimpleNamespace(time=lambda: 10, monotonic=lambda: 0, sleep=lambda _: None))
 
     robot = Mock()
     robot.connect.return_value = True
@@ -258,7 +260,7 @@ def test_windows_cli_motion_lifecycle(
     policy.predict_chunk.return_value = actions
     monkeypatch.setattr(sparkrt, "load_policy", lambda *args, **kwargs: nullcontext(policy))
     run_buffered = Mock(side_effect=KeyboardInterrupt)
-    monkeypatch.setattr(windows_live._AliciaMotion, "execute_continuously", run_buffered)
+    monkeypatch.setattr(alicia_live._AliciaMotion, "execute_continuously", run_buffered)
 
     argv = ["infer", "--model", model, "--checkpoint", str(tmp_path), "--hardware", str(hardware), *flags]
     if continuous:
@@ -298,6 +300,7 @@ def test_windows_cli_motion_lifecycle(
     [
         (["--speed", "1.25"], "--speed requires --execute"),
         (["--execute", "--speed", "0"], "--speed must be at least 0.25"),
+        (["--execute", "--speed", "0.249"], "--speed must be at least 0.25"),
         (["--execute", "--speed", "nan"], "--speed must be at least 0.25"),
     ],
 )
@@ -308,15 +311,23 @@ def test_infer_rejects_invalid_motion_speed(flags, message, capsys):
     assert message in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("speed", [-1.0, 0.0, 0.249, float("nan")])
+def test_motion_rejects_invalid_speed_without_cli(speed):
+    robot = Mock()
+    with pytest.raises(ValueError, match="at least 0.25"):
+        alicia_live._AliciaMotion(robot, speed_multiplier=speed)
+    robot.set_robot_state.assert_not_called()
+
+
 def test_motion_stops_sending_targets_when_feedback_stales(monkeypatch):
-    monkeypatch.setattr(windows_live, "time", SimpleNamespace(time=lambda: 10, monotonic=lambda: 0, sleep=lambda _: None))
+    monkeypatch.setattr(alicia_live, "time", SimpleNamespace(time=lambda: 10, monotonic=lambda: 0, sleep=lambda _: None))
     robot = Mock()
     robot.get_robot_state.side_effect = [
         SimpleNamespace(timestamp=10, angles=[0.0] * 6, gripper=0),
         SimpleNamespace(has_motor_error=False),
         SimpleNamespace(timestamp=9, angles=[0.0] * 6, gripper=0),
     ]
-    motion = windows_live._AliciaMotion(robot)
+    motion = alicia_live._AliciaMotion(robot)
     with pytest.raises(RuntimeError, match="no fresh Alicia-M state"):
         motion.execute_chunk(np.zeros((8, 7)))
     robot.set_robot_state.assert_called_once()
@@ -331,7 +342,7 @@ def test_buffered_motion_runs_during_prediction_and_holds_on_underrun(
     sent = []
     ticks = 0
     stop_tick = 19 if release_tick == 13 else 27
-    real_executor = windows_live.ThreadPoolExecutor
+    real_executor = alicia_live.ThreadPoolExecutor
 
     @contextmanager
     def executor(**kwargs):
@@ -366,8 +377,8 @@ def test_buffered_motion_runs_during_prediction_and_holds_on_underrun(
         sent.append((ticks, target["target_joints"][0], target["gripper_value"]))
         return True
 
-    monkeypatch.setattr(windows_live, "ThreadPoolExecutor", executor)
-    monkeypatch.setattr(windows_live, "time", SimpleNamespace(
+    monkeypatch.setattr(alicia_live, "ThreadPoolExecutor", executor)
+    monkeypatch.setattr(alicia_live, "time", SimpleNamespace(
         time=lambda: 10, monotonic=lambda: ticks / control_hz, sleep=sleep,
     ))
     robot = Mock()
@@ -376,7 +387,7 @@ def test_buffered_motion_runs_during_prediction_and_holds_on_underrun(
         "status": SimpleNamespace(has_motor_error=False),
     }.__getitem__
     robot.set_robot_state.side_effect = record
-    motion = windows_live._AliciaMotion(robot, speed_multiplier=speed_multiplier)
+    motion = alicia_live._AliciaMotion(robot, speed_multiplier=speed_multiplier)
     initial_plan = np.tile([0.05] * 6 + [500.0], (20, 1))
     with pytest.raises(KeyboardInterrupt):
         motion.execute_continuously(

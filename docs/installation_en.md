@@ -23,7 +23,7 @@ cameras or an arm.
 | --- | --- | --- |
 | Offline inference or Python SDK | `python -m pip install -e . -r requirements/torch-cpu.txt` | `python -m pip install -e . -r requirements/torch-cu128.txt` |
 | Windows live inference and execution | `python -m pip install -e ".[windows]" -r requirements/torch-cpu.txt` | `python -m pip install -e ".[windows]" -r requirements/torch-cu128.txt` |
-| Linux live inference | `python -m pip install -e ".[linux]" -r requirements/torch-cpu.txt` | `python -m pip install -e ".[linux]" -r requirements/torch-cu128.txt` |
+| Linux live inference and execution | `python -m pip install -e ".[linux]" -r requirements/torch-cpu.txt` | `python -m pip install -e ".[linux]" -r requirements/torch-cu128.txt` |
 
 Pip installs SparkRT in editable mode and resolves the runtime dependencies
 from its configured package index. These include NumPy, headless OpenCV,

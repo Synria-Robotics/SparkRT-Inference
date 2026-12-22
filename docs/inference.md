@@ -18,6 +18,8 @@ python -m sparkrt inspect --checkpoint ./models/act
 
 Windows 和 Linux 的实时硬件输入都要求 Alicia-M 单臂检查点。状态由六个弧度制关节位置和一个范围为 0–1000 的夹爪测量值组成，SparkRT 会直接从机械臂读取。在当前目录的 `hardware.json` 中填写相机绑定和串口，也可以用 `--hardware` 指定其他配置文件。
 
+> [hardware.json](../hardware.json) 同时展示了两种写法。配置各路 USB 相机时，Windows 参考 `cam_head` 的 `usb_location`，Linux 参考 `cam_left` 的 `device_path`。
+
 ## Windows 实时推理和执行
 
 在 PowerShell 中运行以下命令。
@@ -77,7 +79,7 @@ python infer.py --model pi05 --checkpoint .\models\pi05 --hardware .\hardware.js
 
 默认每秒发送 15 个目标。`--speed` 会调整发送频率以及 SDK 的关节和夹爪速度。按 Ctrl+C 可停止发送动作目标，反馈仍可用时会请求保持当前位置。通信丢失时，请使用机械臂的物理急停。
 
-## Linux 实时推理
+## Linux 实时推理和执行
 
 在 Linux 终端运行以下命令。
 
@@ -112,6 +114,26 @@ Linux 上的 CLI 读取实时相机画面和机械臂反馈，并打印预测动
 python infer.py --model act --checkpoint ./models/act --hardware ./hardware.json --once
 python infer.py --model pi05 --checkpoint ./models/pi05 --hardware ./hardware.json --instruction "Place the object on the tray" --once
 ```
+
+### 4. 让 Alicia-M 从臂执行动作
+
+**以下命令会驱动机械臂和夹爪。** 先按上一步预览预测，确认相机、串口和初始姿态正确。模型应输出 6 个关节的绝对角度（弧度）和 1 个夹爪目标。清空工作区域，确保物理急停触手可及，再使能从臂。
+
+按模型选择一条命令。加上 `--execute --once` 后会执行一次预测中的前 8 步或更少，随后尝试保持当前位置。
+
+ACT
+
+```bash
+python infer.py --model act --checkpoint ./models/act --hardware ./hardware.json --execute --speed 0.25 --once
+```
+
+π0.5
+
+```bash
+python infer.py --model pi05 --checkpoint ./models/pi05 --hardware ./hardware.json --instruction "Place the object on the tray" --execute --speed 0.25 --once
+```
+
+确认动作符合预期后，可去掉 `--once` 连续执行。按 Ctrl+C 停止，反馈正常时程序会请求保持当前位置。通信中断或动作异常时请使用物理急停。
 
 ## 终端离线推理
 
